@@ -1,0 +1,2 @@
+# dea-c01-athena-query-performance-optimization-using-parquet-columnar-storage-on-s3
+This repository demonstrates how to optimize Amazon Athena query performance for airline flight metrics stored in Amazon S3. It converts daily CSV files partitioned by date into Apache Parquet to enable column pruning and predicate pushdown, significantly reducing query latency and cost, aligned with DEA-C01 best practices.
