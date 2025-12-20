@@ -1,5 +1,16 @@
 # Architecture Overview
 
+## 📊 UML Diagrams
+
+For detailed visual representations of the architecture, please refer to our comprehensive **[UML Diagrams](uml/README.md)**:
+
+- **[Component Diagram](uml/component-diagram.puml)** - Shows all system components and their relationships
+- **[Sequence Diagram](uml/sequence-diagram.puml)** - Illustrates the complete data flow from ingestion to querying
+- **[Deployment Diagram](uml/deployment-diagram.puml)** - Shows the physical deployment in AWS infrastructure
+- **[Class Diagram](uml/class-diagram.puml)** - Illustrates the Python scripts object-oriented design
+
+> 💡 **Tip**: See the [UML README](uml/README.md) for instructions on viewing and generating diagram images.
+
 ## System Architecture
 
 This solution implements an optimized data pipeline for querying flight metrics using Amazon Athena with Apache Parquet format.
@@ -28,6 +39,8 @@ This solution implements an optimized data pipeline for querying flight metrics 
 │  Query Engine   │
 └─────────────────┘
 ```
+
+> **Note**: For a more detailed component diagram with all AWS services and interactions, see the [Component Diagram](uml/component-diagram.puml).
 
 ## Key Components
 
@@ -81,6 +94,8 @@ Amazon Athena provides:
 - Support for both CSV and Parquet formats
 
 ## Data Flow
+
+> **Detailed Visualization**: See the [Sequence Diagram](uml/sequence-diagram.puml) for a comprehensive step-by-step visualization of the complete data flow, including performance comparisons between CSV and Parquet queries.
 
 ### Ingestion Flow
 1. CSV files uploaded to source S3 bucket with date partitions

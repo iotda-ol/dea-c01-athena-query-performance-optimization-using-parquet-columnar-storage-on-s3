@@ -40,6 +40,17 @@ CSV Data (S3) → Python Converter → Parquet Data (S3)
 - **Python Scripts**: Data generation, conversion, and performance testing
 - **Athena**: Serverless query engine with cost-based pricing
 
+### 📊 Detailed Architecture Diagrams
+
+For comprehensive visual representations of the system architecture, see our **[UML Diagrams](docs/uml/README.md)**:
+
+- **[Component Diagram](docs/uml/component-diagram.puml)** - All AWS services, Python scripts, and their interactions
+- **[Sequence Diagram](docs/uml/sequence-diagram.puml)** - Complete data flow from CSV ingestion to query execution
+- **[Deployment Diagram](docs/uml/deployment-diagram.puml)** - AWS infrastructure deployment topology
+- **[Class Diagram](docs/uml/class-diagram.puml)** - Python scripts object-oriented design
+
+> 💡 These professional UML diagrams provide deep insights into the architecture, data flow, deployment, and code structure.
+
 ## 📁 Repository Structure
 
 ```
@@ -52,6 +63,12 @@ CSV Data (S3) → Python Converter → Parquet Data (S3)
 │   ├── generate_sample_data.py  # Sample data generator
 │   └── performance_comparison.py  # Performance benchmarking
 ├── docs/                  # Documentation
+│   ├── uml/               # UML diagrams (NEW!)
+│   │   ├── README.md      # Diagrams overview and usage guide
+│   │   ├── component-diagram.puml      # Component architecture
+│   │   ├── sequence-diagram.puml       # Data flow sequences
+│   │   ├── deployment-diagram.puml     # AWS deployment
+│   │   └── class-diagram.puml          # Python class structure
 │   ├── ARCHITECTURE.md    # System architecture details
 │   ├── DEA_C01_BEST_PRACTICES.md  # AWS best practices
 │   └── DEPLOYMENT_GUIDE.md  # Step-by-step deployment
@@ -116,6 +133,7 @@ CSV Data (S3) → Python Converter → Parquet Data (S3)
 
 ## 📖 Documentation
 
+- **[UML Diagrams](docs/uml/README.md)** - Comprehensive visual architecture diagrams (Component, Sequence, Deployment, Class)
 - **[Architecture Overview](docs/ARCHITECTURE.md)** - Detailed system architecture and components
 - **[DEA-C01 Best Practices](docs/DEA_C01_BEST_PRACTICES.md)** - Why Parquet is the optimal choice
 - **[Deployment Guide](docs/DEPLOYMENT_GUIDE.md)** - Complete deployment instructions

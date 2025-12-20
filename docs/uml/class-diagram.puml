@@ -1,0 +1,270 @@
+@startuml Class Diagram - Python Scripts Architecture
+title Class Diagram - Python Scripts Architecture
+
+' Style
+skinparam classAttributeIconSize 0
+skinparam classFontSize 12
+skinparam class {
+    BackgroundColor White
+    ArrowColor Black
+    BorderColor Black
+}
+
+' External Libraries
+package "External Libraries" <<Cloud>> {
+    class boto3 <<library>> {
+        +client(service_name, region)
+        +resource(service_name, region)
+    }
+    
+    class pandas <<library>> {
+        +DataFrame
+        +read_csv()
+        +to_parquet()
+    }
+    
+    class pyarrow <<library>> {
+        +Table
+        +parquet.write_table()
+        +parquet.ParquetFile
+    }
+}
+
+' Generate Sample Data Module
+package "scripts.generate_sample_data" {
+    class FlightDataGenerator {
+        - CARRIERS: list[str]
+        - AIRPORTS: list[str]
+        
+        + __init__()
+        + generate_flight_id(carrier, flight_num): str
+        + generate_time(base_hour): str
+        + generate_flight(flight_num, date_str): dict
+        + generate_daily_data(date, num_flights): list[dict]
+        + save_to_csv(data, output_file): void
+        + generate_date_range(start_date, end_date, num_flights): void
+    }
+    
+    class "main()" as gen_main {
+        + parse_arguments(): argparse.Namespace
+        + execute_generation(): void
+    }
+}
+
+' CSV to Parquet Converter Module
+package "scripts.csv_to_parquet" {
+    class CSVToParquetConverter {
+        - csv_bucket: str
+        - parquet_bucket: str
+        - glue_database: str
+        - region: str
+        - s3_client: boto3.client
+        - glue_client: boto3.client
+        
+        + __init__(csv_bucket, parquet_bucket, glue_database, region)
+        + list_csv_files(prefix): list[str]
+        + read_csv_from_s3(key): pandas.DataFrame
+        + optimize_dtypes(df): pandas.DataFrame
+        + write_parquet_to_s3(df, key, partition_date): void
+        + extract_partition_date(key): str
+        + update_glue_partition(table_name, partition_date): void
+        + convert_file(csv_key): bool
+        + convert_all_files(): void
+    }
+    
+    class "main()" as conv_main {
+        + parse_arguments(): argparse.Namespace
+        + execute_conversion(): void
+    }
+}
+
+' Performance Comparison Module
+package "scripts.performance_comparison" {
+    class AthenaPerformanceTester {
+        - workgroup: str
+        - database: str
+        - output_location: str
+        - region: str
+        - athena_client: boto3.client
+        - s3_client: boto3.client
+        
+        + __init__(workgroup, database, output_location, region)
+        + execute_query(query, table_name): dict
+        + wait_for_query_completion(query_execution_id): dict
+        + get_query_metrics(query_execution_id): dict
+        + run_test_queries(): list[dict]
+        + compare_performance(csv_results, parquet_results): dict
+        + generate_report(comparison): void
+        + save_report(report, filename): void
+    }
+    
+    class QuerySet {
+        + FULL_TABLE_SCAN: str
+        + COLUMN_SELECTIVE: str
+        + PARTITION_FILTERED: str
+        + COMPLEX_AGGREGATION: str
+        + get_all_queries(): list[str]
+    }
+    
+    class PerformanceMetrics {
+        + execution_time: float
+        + data_scanned_bytes: int
+        + data_scanned_mb: float
+        + query_cost: float
+        + query_state: str
+        + error_message: str
+        
+        + __init__(query_execution)
+        + calculate_cost(data_scanned_bytes): float
+        + to_dict(): dict
+    }
+    
+    class ComparisonReport {
+        + csv_metrics: PerformanceMetrics
+        + parquet_metrics: PerformanceMetrics
+        + improvement_ratio: dict
+        + cost_savings: dict
+        
+        + __init__(csv_metrics, parquet_metrics)
+        + calculate_improvements(): dict
+        + to_json(): str
+    }
+    
+    class "main()" as perf_main {
+        + parse_arguments(): argparse.Namespace
+        + execute_performance_test(): void
+    }
+}
+
+' AWS Services
+package "AWS Services" <<Cloud>> {
+    class S3Service <<interface>> {
+        + list_objects_v2(Bucket, Prefix): dict
+        + get_object(Bucket, Key): dict
+        + put_object(Bucket, Key, Body): dict
+    }
+    
+    class GlueService <<interface>> {
+        + get_table(DatabaseName, Name): dict
+        + batch_create_partition(DatabaseName, TableName, PartitionInputList): dict
+        + create_partition(DatabaseName, TableName, PartitionInput): dict
+    }
+    
+    class AthenaService <<interface>> {
+        + start_query_execution(QueryString, QueryExecutionContext, ResultConfiguration): dict
+        + get_query_execution(QueryExecutionId): dict
+        + get_query_results(QueryExecutionId): dict
+    }
+}
+
+' Data Models
+package "Data Models" {
+    class FlightRecord {
+        + flight_id: str
+        + carrier: str
+        + origin: str
+        + destination: str
+        + departure_time: str
+        + arrival_time: str
+        + duration_minutes: int
+        + distance_miles: int
+        + delay_minutes: int
+        + cancelled: bool
+        + price: float
+        + date: str
+        
+        + to_dict(): dict
+        + from_csv_row(row): FlightRecord
+    }
+    
+    class PartitionInfo {
+        + partition_date: str
+        + location: str
+        + storage_format: str
+        
+        + to_glue_format(): dict
+    }
+}
+
+' Relationships - Inheritance and Composition
+
+' FlightDataGenerator relationships
+FlightDataGenerator --> FlightRecord : creates
+FlightDataGenerator ..> pandas : uses
+gen_main --> FlightDataGenerator : instantiates
+
+' CSVToParquetConverter relationships
+CSVToParquetConverter --> boto3 : uses
+CSVToParquetConverter --> pandas : uses
+CSVToParquetConverter --> pyarrow : uses
+CSVToParquetConverter --> S3Service : interacts
+CSVToParquetConverter --> GlueService : interacts
+CSVToParquetConverter --> PartitionInfo : creates
+conv_main --> CSVToParquetConverter : instantiates
+
+' AthenaPerformanceTester relationships
+AthenaPerformanceTester --> boto3 : uses
+AthenaPerformanceTester --> AthenaService : interacts
+AthenaPerformanceTester --> S3Service : interacts
+AthenaPerformanceTester --> QuerySet : uses
+AthenaPerformanceTester --> PerformanceMetrics : creates
+AthenaPerformanceTester --> ComparisonReport : generates
+perf_main --> AthenaPerformanceTester : instantiates
+
+' PerformanceMetrics relationships
+ComparisonReport *-- PerformanceMetrics : contains 2
+
+' QuerySet relationship
+QuerySet --> AthenaPerformanceTester : provides queries
+
+' Notes
+note right of FlightDataGenerator
+    Generates realistic flight data with:
+    - Random carriers and airports
+    - Realistic departure/arrival times
+    - Calculated durations and distances
+    - Occasional delays and cancellations
+    - Pricing based on distance
+end note
+
+note right of CSVToParquetConverter
+    Conversion optimizations:
+    - Data type optimization
+    - Snappy compression
+    - Column encoding
+    - Partition preservation
+    - Glue catalog updates
+end note
+
+note right of AthenaPerformanceTester
+    Benchmark queries:
+    1. Full table scan
+    2. Column-selective queries
+    3. Partition-filtered queries
+    4. Complex aggregations
+    
+    Tracks:
+    - Execution time
+    - Data scanned
+    - Query cost
+end note
+
+note bottom of PerformanceMetrics
+    Cost calculation:
+    $5 per TB of data scanned
+    
+    Example:
+    - 1 GB scanned = $0.005
+    - 100 MB scanned = $0.0005
+end note
+
+note bottom of ComparisonReport
+    Calculates:
+    - Speed improvement (CSV vs Parquet)
+    - Storage reduction
+    - Data scanned reduction
+    - Cost savings percentage
+    - ROI metrics
+end note
+
+@enduml
