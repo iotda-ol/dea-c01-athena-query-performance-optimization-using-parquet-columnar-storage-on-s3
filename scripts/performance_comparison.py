@@ -73,9 +73,9 @@ class AthenaPerformanceTester:
                 'service_processing_time_ms': stats.get('ServiceProcessingTimeInMillis', 0),
             }
             
-            # Calculate cost (Athena charges $5 per TB scanned)
+            # Calculate cost (Athena charges $5 per TB scanned, using decimal TB)
             cost_per_tb = 5.0
-            data_scanned_tb = stats.get('DataScannedInBytes', 0) / (1024 ** 4)
+            data_scanned_tb = stats.get('DataScannedInBytes', 0) / (1000 ** 4)
             result['estimated_cost_usd'] = round(data_scanned_tb * cost_per_tb, 6)
             
             return result

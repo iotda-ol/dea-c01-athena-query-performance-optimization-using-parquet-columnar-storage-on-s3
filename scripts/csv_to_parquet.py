@@ -119,15 +119,33 @@ class CSVToParquetConverter:
         if 'cancelled' in df.columns:
             df['cancelled'] = df['cancelled'].astype(bool)
         
-        # Convert integer columns
+        # Convert integer columns with validation
         int_columns = ['duration_minutes', 'distance_miles', 'delay_minutes']
         for col in int_columns:
             if col in df.columns:
-                df[col] = pd.to_numeric(df[col], errors='coerce').astype('Int32')
+                # Convert to numeric, track conversion issues
+                numeric_series = pd.to_numeric(df[col], errors='coerce')
+                null_count = numeric_series.isna().sum()
+                original_null_count = df[col].isna().sum()
+                
+                # Log if new nulls were introduced by conversion
+                if null_count > original_null_count:
+                    invalid_count = null_count - original_null_count
+                    print(f"Warning: {invalid_count} invalid values in '{col}' converted to NaN")
+                
+                df[col] = numeric_series.astype('Int32')
         
-        # Convert float columns
+        # Convert float columns with validation
         if 'price' in df.columns:
-            df['price'] = pd.to_numeric(df['price'], errors='coerce').astype('float64')
+            numeric_price = pd.to_numeric(df['price'], errors='coerce')
+            null_count = numeric_price.isna().sum()
+            original_null_count = df['price'].isna().sum()
+            
+            if null_count > original_null_count:
+                invalid_count = null_count - original_null_count
+                print(f"Warning: {invalid_count} invalid values in 'price' converted to NaN")
+            
+            df['price'] = numeric_price.astype('float64')
         
         # Convert string columns to categorical for better compression
         string_columns = ['flight_id', 'carrier', 'origin', 'destination']

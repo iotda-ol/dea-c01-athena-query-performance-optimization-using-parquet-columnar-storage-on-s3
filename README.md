@@ -179,16 +179,16 @@ To avoid ongoing charges:
 
 ```bash
 # Delete S3 objects
-CSV_BUCKET=$(cd terraform && terraform output -raw csv_bucket_name)
-PARQUET_BUCKET=$(cd terraform && terraform output -raw parquet_bucket_name)
-RESULTS_BUCKET=$(cd terraform && terraform output -raw athena_results_bucket_name)
+CSV_BUCKET=$(cd ../terraform && terraform output -raw csv_bucket_name)
+PARQUET_BUCKET=$(cd ../terraform && terraform output -raw parquet_bucket_name)
+RESULTS_BUCKET=$(cd ../terraform && terraform output -raw athena_results_bucket_name)
 
 aws s3 rm s3://${CSV_BUCKET} --recursive
 aws s3 rm s3://${PARQUET_BUCKET} --recursive
 aws s3 rm s3://${RESULTS_BUCKET} --recursive
 
 # Destroy infrastructure
-cd terraform
+cd ../terraform
 terraform destroy
 ```
 
