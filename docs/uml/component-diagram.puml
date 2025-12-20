@@ -1,0 +1,163 @@
+@startuml Component Diagram - Athena Query Performance Optimization
+!define AWSPuml https://raw.githubusercontent.com/awslabs/aws-icons-for-plantuml/v14.0/dist
+!include AWSPuml/AWSCommon.puml
+!include AWSPuml/Storage/S3.puml
+!include AWSPuml/Analytics/Glue.puml
+!include AWSPuml/Analytics/Athena.puml
+!include AWSPuml/SecurityIdentityCompliance/IAM.puml
+!include AWSPuml/ManagementGovernance/CloudWatch.puml
+!include AWSPuml/Compute/Lambda.puml
+
+' Define title and styling
+title Component Diagram - Athena Query Performance Optimization\nUsing Parquet Columnar Storage on S3
+
+skinparam componentStyle rectangle
+skinparam linetype ortho
+
+' Storage Layer
+package "Storage Layer" {
+    S3(csv_bucket, "CSV Data Bucket", "S3") {
+        component "Raw CSV Files\n(Date Partitioned)" as csv_files
+    }
+    
+    S3(parquet_bucket, "Parquet Data Bucket", "S3") {
+        component "Parquet Files\n(Snappy Compressed)" as parquet_files
+    }
+    
+    S3(results_bucket, "Athena Results Bucket", "S3") {
+        component "Query Results\n(Auto-expire 30 days)" as results_files
+    }
+}
+
+' Data Catalog Layer
+package "Metadata & Catalog Layer" {
+    Glue(glue_db, "Glue Data Catalog", "Database") {
+        component "flight_data Database" as database
+    }
+    
+    component "csv_flights Table\n(LazySimpleSerDe)" as csv_table
+    component "parquet_flights Table\n(ParquetHiveSerDe)" as parquet_table
+    
+    database --> csv_table
+    database --> parquet_table
+}
+
+' Query Layer
+package "Query & Analytics Layer" {
+    Athena(athena_workgroup, "Athena Workgroup", "Query Engine") {
+        component "SQL Query Engine\n(Serverless)" as query_engine
+        component "Query Optimizer\n(Column Pruning,\nPredicate Pushdown)" as optimizer
+    }
+}
+
+' Processing Layer
+package "Processing Layer" {
+    component "Python Scripts" as python_scripts {
+        component "generate_sample_data.py\n(Data Generator)" as generator
+        component "csv_to_parquet.py\n(Converter)" as converter
+        component "performance_comparison.py\n(Benchmarking)" as benchmark
+    }
+    
+    Lambda(lambda, "Lambda Function\n(Optional Automation)", "Serverless")
+}
+
+' Security & Monitoring
+package "Security & Monitoring" {
+    IAM(iam_role, "IAM Role", "data-processor") {
+        component "S3 Permissions" as s3_perms
+        component "Glue Permissions" as glue_perms
+        component "Athena Permissions" as athena_perms
+    }
+    
+    CloudWatch(cloudwatch, "CloudWatch", "Metrics & Logs") {
+        component "Query Metrics" as metrics
+        component "Performance Stats" as stats
+    }
+    
+    component "Encryption (SSE-S3)" as encryption
+}
+
+' Terraform Infrastructure
+package "Infrastructure as Code" {
+    component "Terraform\nConfiguration" as terraform {
+        component "main.tf\n(Resources)" as main_tf
+        component "variables.tf\n(Config)" as vars_tf
+        component "outputs.tf\n(Exports)" as outputs_tf
+    }
+}
+
+' Relationships - Data Flow
+generator --> csv_files : "Generates"
+csv_files --> converter : "Reads"
+converter --> parquet_files : "Writes"
+
+csv_files --> csv_table : "Registered in"
+parquet_files --> parquet_table : "Registered in"
+
+csv_table --> query_engine : "Queries"
+parquet_table --> query_engine : "Queries"
+query_engine --> optimizer : "Uses"
+query_engine --> results_files : "Stores results"
+
+benchmark --> query_engine : "Executes queries"
+benchmark --> metrics : "Tracks performance"
+
+converter --> database : "Updates partitions"
+lambda -.-> converter : "Triggers (optional)"
+
+' Security relationships
+iam_role --> s3_perms : "Contains"
+iam_role --> glue_perms : "Contains"
+iam_role --> athena_perms : "Contains"
+
+python_scripts ..> iam_role : "Assumes"
+lambda ..> iam_role : "Uses"
+
+csv_bucket ..> encryption : "Protected by"
+parquet_bucket ..> encryption : "Protected by"
+results_bucket ..> encryption : "Protected by"
+
+query_engine --> cloudwatch : "Publishes to"
+
+' Infrastructure provisioning
+terraform --> csv_bucket : "Provisions"
+terraform --> parquet_bucket : "Provisions"
+terraform --> results_bucket : "Provisions"
+terraform --> glue_db : "Creates"
+terraform --> athena_workgroup : "Configures"
+terraform --> iam_role : "Creates"
+
+' Notes
+note right of csv_files
+  Format: CSV (Text)
+  Size: ~1 GB (baseline)
+  Structure: Row-based
+  Partitioning: date=YYYY-MM-DD
+end note
+
+note right of parquet_files
+  Format: Parquet (Binary)
+  Size: ~300 MB (70% reduction)
+  Structure: Columnar
+  Compression: Snappy
+  Partitioning: date=YYYY-MM-DD
+end note
+
+note bottom of optimizer
+  Optimization Techniques:
+  • Column Pruning
+  • Predicate Pushdown
+  • Partition Pruning
+  • Dictionary Encoding
+end note
+
+note right of query_engine
+  Pricing: $5 per TB scanned
+  
+  Cost Comparison:
+  • CSV: 100% data scanned
+  • Parquet: 10-30% data scanned
+  • Savings: 70-90%
+end note
+
+@enduml

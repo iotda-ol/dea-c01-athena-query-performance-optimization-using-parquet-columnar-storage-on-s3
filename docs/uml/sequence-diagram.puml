@@ -1,0 +1,230 @@
+@startuml Sequence Diagram - Data Flow and Query Execution
+title Data Flow Sequence Diagram\nFrom CSV Ingestion to Query Execution
+
+' Actors and Participants
+actor "Data Engineer" as engineer
+participant "Python Script\ngenerate_sample_data.py" as generator
+participant "S3 CSV Bucket" as csv_s3
+participant "Python Script\ncsv_to_parquet.py" as converter
+participant "S3 Parquet Bucket" as parquet_s3
+participant "AWS Glue\nData Catalog" as glue
+participant "Amazon Athena\nQuery Engine" as athena
+participant "S3 Results Bucket" as results_s3
+participant "Python Script\nperformance_comparison.py" as benchmark
+participant "CloudWatch" as cloudwatch
+
+' Sequence 1: Data Generation and Upload
+group Phase 1: Data Generation & Upload
+    engineer -> generator : Execute with date range
+    activate generator
+    
+    generator -> generator : Generate flight records
+    note right
+        Creates CSV files:
+        - flight_id, carrier, origin
+        - destination, times, metrics
+        - Date partitioned
+    end note
+    
+    generator --> engineer : CSV files created locally
+    deactivate generator
+    
+    engineer -> csv_s3 : Upload CSV files\n(aws s3 sync)
+    activate csv_s3
+    note right of csv_s3
+        Structure:
+        s3://bucket/flights/date=2024-01-01/
+        s3://bucket/flights/date=2024-01-02/
+        ...
+    end note
+    csv_s3 --> engineer : Upload complete
+    deactivate csv_s3
+end
+
+' Sequence 2: CSV to Parquet Conversion
+group Phase 2: CSV to Parquet Conversion
+    engineer -> converter : Execute with bucket names
+    activate converter
+    
+    converter -> csv_s3 : List CSV files
+    activate csv_s3
+    csv_s3 --> converter : Return file list
+    deactivate csv_s3
+    
+    loop For each CSV file
+        converter -> csv_s3 : Download CSV file
+        activate csv_s3
+        csv_s3 --> converter : CSV data
+        deactivate csv_s3
+        
+        converter -> converter : Read CSV into DataFrame
+        converter -> converter : Optimize data types
+        note right
+            Optimizations:
+            - String to categorical
+            - Integer compression
+            - Boolean conversion
+        end note
+        
+        converter -> converter : Convert to Parquet\nwith Snappy compression
+        
+        converter -> parquet_s3 : Upload Parquet file
+        activate parquet_s3
+        note right of parquet_s3
+            Structure:
+            s3://bucket/flights/date=2024-01-01/
+            s3://bucket/flights/date=2024-01-02/
+            ...
+            
+            70% smaller than CSV
+        end note
+        parquet_s3 --> converter : Upload complete
+        deactivate parquet_s3
+        
+        converter -> glue : Add partition metadata
+        activate glue
+        note right of glue
+            MSCK REPAIR TABLE
+            or
+            ALTER TABLE ADD PARTITION
+        end note
+        glue --> converter : Partition registered
+        deactivate glue
+    end
+    
+    converter --> engineer : Conversion complete
+    deactivate converter
+end
+
+' Sequence 3: Query Execution - CSV
+group Phase 3: Query Execution - CSV Table
+    engineer -> benchmark : Execute performance test
+    activate benchmark
+    
+    benchmark -> athena : Submit SQL query on csv_flights
+    activate athena
+    note right
+        Example Query:
+        SELECT carrier, AVG(delay_minutes)
+        FROM csv_flights
+        WHERE date = '2024-01-01'
+        GROUP BY carrier
+    end note
+    
+    athena -> glue : Get table schema
+    activate glue
+    glue --> athena : Table metadata
+    deactivate glue
+    
+    athena -> csv_s3 : Scan CSV files
+    activate csv_s3
+    note right of csv_s3
+        Full row scan required
+        All columns read
+        Text parsing overhead
+        Data scanned: 100%
+    end note
+    csv_s3 --> athena : CSV data
+    deactivate csv_s3
+    
+    athena -> athena : Execute query\n(slower processing)
+    
+    athena -> results_s3 : Store query results
+    activate results_s3
+    results_s3 --> athena : Results stored
+    deactivate results_s3
+    
+    athena --> benchmark : Query execution details
+    deactivate athena
+    
+    benchmark -> cloudwatch : Log performance metrics
+    activate cloudwatch
+    note right
+        Metrics:
+        - Execution time: 12s
+        - Data scanned: 1 GB
+        - Cost: $0.005
+    end note
+    deactivate cloudwatch
+end
+
+' Sequence 4: Query Execution - Parquet
+group Phase 4: Query Execution - Parquet Table
+    benchmark -> athena : Submit same SQL query on parquet_flights
+    activate athena
+    note right
+        Same Query:
+        SELECT carrier, AVG(delay_minutes)
+        FROM parquet_flights
+        WHERE date = '2024-01-01'
+        GROUP BY carrier
+    end note
+    
+    athena -> glue : Get table schema
+    activate glue
+    glue --> athena : Table metadata
+    deactivate glue
+    
+    athena -> parquet_s3 : Read Parquet files
+    activate parquet_s3
+    note right of parquet_s3
+        Optimized reading:
+        ✓ Column pruning (only carrier, delay_minutes)
+        ✓ Predicate pushdown (date filter)
+        ✓ Dictionary encoding
+        ✓ Compressed data
+        Data scanned: 10-30%
+    end note
+    parquet_s3 --> athena : Parquet data
+    deactivate parquet_s3
+    
+    athena -> athena : Execute query\n(faster processing)
+    note left
+        Optimizations applied:
+        - Skip irrelevant columns
+        - Skip irrelevant row groups
+        - Use statistics for filtering
+    end note
+    
+    athena -> results_s3 : Store query results
+    activate results_s3
+    results_s3 --> athena : Results stored
+    deactivate results_s3
+    
+    athena --> benchmark : Query execution details
+    deactivate athena
+    
+    benchmark -> cloudwatch : Log performance metrics
+    activate cloudwatch
+    note right
+        Metrics:
+        - Execution time: 2s (6x faster)
+        - Data scanned: 0.1 GB (90% reduction)
+        - Cost: $0.0005 (90% savings)
+    end note
+    deactivate cloudwatch
+end
+
+' Sequence 5: Results Analysis
+group Phase 5: Results Analysis & Reporting
+    benchmark -> benchmark : Compare performance metrics
+    note right
+        Comparison Report:
+        • Storage: 70% reduction
+        • Query time: 2-10x faster
+        • Data scanned: 70-90% less
+        • Cost: 70-90% savings
+    end note
+    
+    benchmark --> engineer : Generate performance report
+    deactivate benchmark
+    
+    engineer -> engineer : Review results
+    note right
+        performance_report.json created
+        with detailed metrics and
+        cost analysis
+    end note
+end
+
+@enduml

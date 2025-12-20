@@ -1,0 +1,227 @@
+@startuml Deployment Diagram - AWS Infrastructure
+!define AWSPuml https://raw.githubusercontent.com/awslabs/aws-icons-for-plantuml/v14.0/dist
+!include AWSPuml/AWSCommon.puml
+!include AWSPuml/Compute/all.puml
+!include AWSPuml/Storage/all.puml
+!include AWSPuml/Analytics/all.puml
+!include AWSPuml/SecurityIdentityCompliance/all.puml
+!include AWSPuml/ManagementGovernance/all.puml
+!include AWSPuml/DeveloperTools/all.puml
+
+title Deployment Diagram - AWS Infrastructure\nAthena Query Performance Optimization
+
+' AWS Account
+AWSCloudBox(aws_account, "AWS Account") {
+    
+    ' Region
+    AWSCloudBox(region, "AWS Region: us-east-1") {
+        
+        ' VPC (Optional)
+        AWSCloudBox(vpc, "VPC (Optional)") {
+            ' VPC Endpoints
+            node "VPC Endpoints" as vpc_endpoints {
+                component "S3 Endpoint" as s3_endpoint
+                component "Glue Endpoint" as glue_endpoint
+                component "Athena Endpoint" as athena_endpoint
+            }
+        }
+        
+        ' Storage Layer
+        AWSCloudBox(storage_layer, "Storage Layer") {
+            S3Bucket(csv_bucket, "CSV Data Bucket", "athena-demo-csv-data-prod") {
+                artifact "flights/date=2024-01-01/\nflights_01.csv" as csv_file1
+                artifact "flights/date=2024-01-02/\nflights_02.csv" as csv_file2
+                note bottom
+                    Storage Class: S3 Standard
+                    Versioning: Enabled
+                    Encryption: SSE-S3
+                    Size: ~1 GB
+                end note
+            }
+            
+            S3Bucket(parquet_bucket, "Parquet Data Bucket", "athena-demo-parquet-data-prod") {
+                artifact "flights/date=2024-01-01/\ndata.parquet" as parquet_file1
+                artifact "flights/date=2024-01-02/\ndata.parquet" as parquet_file2
+                note bottom
+                    Storage Class: S3 Standard
+                    Versioning: Enabled
+                    Encryption: SSE-S3
+                    Compression: Snappy
+                    Size: ~300 MB (70% reduction)
+                end note
+            }
+            
+            S3Bucket(results_bucket, "Athena Results Bucket", "athena-demo-results-prod") {
+                artifact "output/\nquery_results.csv" as results
+                artifact "metadata/" as metadata
+                note bottom
+                    Lifecycle Policy: Delete after 30 days
+                    Encryption: SSE-S3
+                end note
+            }
+        }
+        
+        ' Data Catalog Layer
+        AWSCloudBox(catalog_layer, "Data Catalog Layer") {
+            GlueDataCatalog(glue_catalog, "AWS Glue Data Catalog", "") {
+                database "flight_data_prod" as db {
+                    collections "csv_flights" as csv_table
+                    collections "parquet_flights" as parquet_table
+                }
+                
+                note right of db
+                    Tables:
+                    - csv_flights (LazySimpleSerDe)
+                    - parquet_flights (ParquetHiveSerDe)
+                    
+                    Partitions: date (YYYY-MM-DD)
+                    
+                    Columns:
+                    - flight_id, carrier, origin
+                    - destination, times, metrics
+                end note
+            }
+        }
+        
+        ' Query Layer
+        AWSCloudBox(query_layer, "Query & Analytics Layer") {
+            Athena(athena_workgroup, "Athena Workgroup", "athena-demo-prod") {
+                component "Query Engine" as query_engine
+                component "Result Configuration" as result_config
+                
+                note right
+                    Configuration:
+                    - Output Location: S3 Results Bucket
+                    - Encryption: SSE-S3
+                    - CloudWatch Metrics: Enabled
+                    - Pricing: $5 per TB scanned
+                end note
+            }
+        }
+        
+        ' Security Layer
+        AWSCloudBox(security_layer, "Security & Identity") {
+            IAMRole(processor_role, "IAM Role", "data-processor-prod") {
+                artifact "S3 Policy" as s3_policy
+                artifact "Glue Policy" as glue_policy
+                artifact "Athena Policy" as athena_policy
+                
+                note bottom
+                    Policies:
+                    - S3: Read/Write access
+                    - Glue: Catalog access
+                    - Athena: Query execution
+                    - CloudWatch: Logging
+                end note
+            }
+            
+            IAMRole(user_role, "IAM Role", "analyst-query-role") {
+                artifact "Read-only Athena" as athena_ro
+                artifact "Read-only S3" as s3_ro
+            }
+        }
+        
+        ' Monitoring Layer
+        AWSCloudBox(monitoring_layer, "Monitoring & Logging") {
+            CloudWatch(cloudwatch, "CloudWatch", "Metrics & Logs") {
+                artifact "Athena Query Metrics" as athena_metrics
+                artifact "S3 Access Logs" as s3_logs
+                artifact "Performance Stats" as perf_stats
+                
+                note bottom
+                    Metrics:
+                    - Query execution time
+                    - Data scanned
+                    - Query success/failure
+                    - Cost tracking
+                end note
+            }
+            
+            CloudTrail(cloudtrail, "CloudTrail", "Audit Logs") {
+                artifact "API Calls" as api_logs
+            }
+        }
+        
+        ' Automation Layer (Optional)
+        AWSCloudBox(automation_layer, "Automation (Optional)") {
+            Lambda(converter_lambda, "Lambda Function", "csv-to-parquet-converter") {
+                component "Trigger: S3 Event" as s3_event
+                component "Execute: csv_to_parquet.py" as exec_script
+                
+                note bottom
+                    Runtime: Python 3.11
+                    Memory: 1024 MB
+                    Timeout: 900s
+                    Trigger: S3 PUT event
+                end note
+            }
+            
+            EventBridge(eventbridge, "EventBridge", "Scheduler") {
+                component "Daily Schedule" as schedule
+            }
+        }
+    }
+    
+    ' Developer Workstation
+    AWSCloudBox(dev_workstation, "Developer Workstation") {
+        node "Local Development" {
+            artifact "Terraform\nConfiguration" as terraform
+            artifact "Python Scripts" as python_scripts
+            artifact "AWS CLI" as aws_cli
+            
+            component "generate_sample_data.py" as gen_script
+            component "csv_to_parquet.py" as conv_script
+            component "performance_comparison.py" as perf_script
+        }
+    }
+}
+
+' Relationships - Data Flow
+csv_file1 --> csv_table : "Registered"
+csv_file2 --> csv_table : "Registered"
+parquet_file1 --> parquet_table : "Registered"
+parquet_file2 --> parquet_table : "Registered"
+
+csv_table --> query_engine : "Query source"
+parquet_table --> query_engine : "Query source"
+query_engine --> result_config : "Uses"
+result_config --> results : "Stores"
+
+' Security relationships
+processor_role --> s3_policy : "Has"
+processor_role --> glue_policy : "Has"
+processor_role --> athena_policy : "Has"
+
+python_scripts ..> processor_role : "Assumes"
+converter_lambda ..> processor_role : "Executes with"
+
+' Monitoring relationships
+query_engine --> athena_metrics : "Publishes"
+csv_bucket --> s3_logs : "Logs to"
+parquet_bucket --> s3_logs : "Logs to"
+
+' Automation relationships
+csv_bucket --> s3_event : "Triggers"
+s3_event --> exec_script : "Invokes"
+exec_script --> parquet_bucket : "Writes to"
+eventbridge --> schedule : "Runs on"
+schedule --> converter_lambda : "Triggers"
+
+' Terraform provisioning
+terraform --> storage_layer : "Provisions"
+terraform --> catalog_layer : "Creates"
+terraform --> query_layer : "Configures"
+terraform --> security_layer : "Sets up"
+
+' Developer interactions
+aws_cli --> csv_bucket : "Upload data"
+gen_script --> csv_file1 : "Generates"
+conv_script --> parquet_file1 : "Converts to"
+perf_script --> query_engine : "Executes queries"
+
+' VPC Endpoints (optional)
+vpc_endpoints ..> storage_layer : "Private access"
+vpc_endpoints ..> catalog_layer : "Private access"
+vpc_endpoints ..> query_layer : "Private access"
+
+@enduml
