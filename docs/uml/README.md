@@ -2,6 +2,8 @@
 
 This directory contains comprehensive UML diagrams that illustrate the architecture, data flow, deployment, and code structure of the Athena Query Performance Optimization project using Parquet columnar storage on S3.
 
+> 📖 **Quick Reference**: See [DIAGRAMS_OVERVIEW.md](DIAGRAMS_OVERVIEW.md) for a comprehensive overview of all diagrams, their purposes, and best practices for using them.
+
 ## 📊 Available Diagrams
 
 ### 1. Component Diagram (`component-diagram.puml`)
