@@ -113,6 +113,19 @@ class CSVToParquetConverter:
             print(f"Error uploading Parquet file: {e}")
             return False
     
+    def _convert_numeric_with_validation(self, df, col, target_dtype):
+        """Convert column to numeric type with validation logging"""
+        original_null_count = df[col].isna().sum()
+        numeric_series = pd.to_numeric(df[col], errors='coerce')
+        new_null_count = numeric_series.isna().sum()
+        
+        # Log if new nulls were introduced by conversion
+        if new_null_count > original_null_count:
+            invalid_count = new_null_count - original_null_count
+            print(f"Warning: {invalid_count} invalid values in '{col}' converted to NaN")
+        
+        return numeric_series.astype(target_dtype)
+    
     def optimize_datatypes(self, df):
         """Optimize DataFrame datatypes for Parquet storage"""
         # Convert boolean columns
@@ -123,29 +136,11 @@ class CSVToParquetConverter:
         int_columns = ['duration_minutes', 'distance_miles', 'delay_minutes']
         for col in int_columns:
             if col in df.columns:
-                # Convert to numeric, track conversion issues
-                numeric_series = pd.to_numeric(df[col], errors='coerce')
-                null_count = numeric_series.isna().sum()
-                original_null_count = df[col].isna().sum()
-                
-                # Log if new nulls were introduced by conversion
-                if null_count > original_null_count:
-                    invalid_count = null_count - original_null_count
-                    print(f"Warning: {invalid_count} invalid values in '{col}' converted to NaN")
-                
-                df[col] = numeric_series.astype('Int32')
+                df[col] = self._convert_numeric_with_validation(df, col, 'Int32')
         
         # Convert float columns with validation
         if 'price' in df.columns:
-            numeric_price = pd.to_numeric(df['price'], errors='coerce')
-            null_count = numeric_price.isna().sum()
-            original_null_count = df['price'].isna().sum()
-            
-            if null_count > original_null_count:
-                invalid_count = null_count - original_null_count
-                print(f"Warning: {invalid_count} invalid values in 'price' converted to NaN")
-            
-            df['price'] = numeric_price.astype('float64')
+            df['price'] = self._convert_numeric_with_validation(df, 'price', 'float64')
         
         # Convert string columns to categorical for better compression
         string_columns = ['flight_id', 'carrier', 'origin', 'destination']
