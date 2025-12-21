@@ -1,0 +1,146 @@
+COMPONENT DIAGRAM - ATHENA QUERY PERFORMANCE OPTIMIZATION
+Using Parquet Columnar Storage on S3
+===============================================================================
+
+STORAGE LAYER
+-------------
+┌─────────────────────────────────────────────────────────────────────────┐
+│ CSV Data Bucket (S3)                                                    │
+│   - Raw CSV Files (Date Partitioned)                                    │
+│   - Format: CSV (Text)                                                   │
+│   - Size: ~1 GB (baseline)                                               │
+│   - Structure: Row-based                                                 │
+│   - Partitioning: date=YYYY-MM-DD                                        │
+│                                                                          │
+│ Parquet Data Bucket (S3)                                                │
+│   - Parquet Files (Snappy Compressed)                                   │
+│   - Format: Parquet (Binary)                                             │
+│   - Size: ~300 MB (70% reduction)                                        │
+│   - Structure: Columnar                                                  │
+│   - Compression: Snappy                                                  │
+│   - Partitioning: date=YYYY-MM-DD                                        │
+│                                                                          │
+│ Athena Results Bucket (S3)                                              │
+│   - Query Results (Auto-expire 30 days)                                 │
+└─────────────────────────────────────────────────────────────────────────┘
+
+METADATA & CATALOG LAYER
+-------------------------
+┌─────────────────────────────────────────────────────────────────────────┐
+│ Glue Data Catalog (Database)                                            │
+│   ├── flight_data Database                                              │
+│   │   ├── csv_flights Table (LazySimpleSerDe)                           │
+│   │   └── parquet_flights Table (ParquetHiveSerDe)                      │
+└─────────────────────────────────────────────────────────────────────────┘
+
+QUERY & ANALYTICS LAYER
+------------------------
+┌─────────────────────────────────────────────────────────────────────────┐
+│ Athena Workgroup (Query Engine)                                         │
+│   ├── SQL Query Engine (Serverless)                                     │
+│   └── Query Optimizer                                                   │
+│       - Column Pruning                                                   │
+│       - Predicate Pushdown                                               │
+│       - Partition Pruning                                                │
+│       - Dictionary Encoding                                              │
+│                                                                          │
+│   Pricing: $5 per TB scanned                                            │
+│   Cost Comparison:                                                       │
+│     • CSV: 100% data scanned                                             │
+│     • Parquet: 10-30% data scanned                                       │
+│     • Savings: 70-90%                                                    │
+└─────────────────────────────────────────────────────────────────────────┘
+
+PROCESSING LAYER
+----------------
+┌─────────────────────────────────────────────────────────────────────────┐
+│ Python Scripts                                                           │
+│   ├── generate_sample_data.py (Data Generator)                          │
+│   ├── csv_to_parquet.py (Converter)                                     │
+│   └── performance_comparison.py (Benchmarking)                          │
+│                                                                          │
+│ Lambda Function (Optional Automation)                                   │
+│   - Serverless function for automated processing                        │
+└─────────────────────────────────────────────────────────────────────────┘
+
+SECURITY & MONITORING
+----------------------
+┌─────────────────────────────────────────────────────────────────────────┐
+│ IAM Role (data-processor)                                               │
+│   ├── S3 Permissions                                                    │
+│   ├── Glue Permissions                                                  │
+│   └── Athena Permissions                                                │
+│                                                                          │
+│ CloudWatch (Metrics & Logs)                                             │
+│   ├── Query Metrics                                                     │
+│   └── Performance Stats                                                 │
+│                                                                          │
+│ Encryption (SSE-S3)                                                     │
+│   - Protects all S3 buckets                                             │
+└─────────────────────────────────────────────────────────────────────────┘
+
+INFRASTRUCTURE AS CODE
+-----------------------
+┌─────────────────────────────────────────────────────────────────────────┐
+│ Terraform Configuration                                                  │
+│   ├── main.tf (Resources)                                               │
+│   ├── variables.tf (Config)                                             │
+│   └── outputs.tf (Exports)                                              │
+└─────────────────────────────────────────────────────────────────────────┘
+
+DATA FLOW RELATIONSHIPS
+========================
+
+Data Generation & Storage:
+  generator → csv_files (Generates)
+  csv_files → converter (Reads)
+  converter → parquet_files (Writes)
+
+Metadata Registration:
+  csv_files → csv_table (Registered in)
+  parquet_files → parquet_table (Registered in)
+  converter → database (Updates partitions)
+
+Query Execution:
+  csv_table → query_engine (Queries)
+  parquet_table → query_engine (Queries)
+  query_engine → optimizer (Uses)
+  query_engine → results_files (Stores results)
+
+Performance Monitoring:
+  benchmark → query_engine (Executes queries)
+  benchmark → metrics (Tracks performance)
+  query_engine → cloudwatch (Publishes to)
+
+Automation (Optional):
+  lambda → converter (Triggers)
+
+Security:
+  python_scripts → iam_role (Assumes)
+  lambda → iam_role (Uses)
+  csv_bucket → encryption (Protected by)
+  parquet_bucket → encryption (Protected by)
+  results_bucket → encryption (Protected by)
+
+Infrastructure Provisioning:
+  terraform → csv_bucket (Provisions)
+  terraform → parquet_bucket (Provisions)
+  terraform → results_bucket (Provisions)
+  terraform → glue_db (Creates)
+  terraform → athena_workgroup (Configures)
+  terraform → iam_role (Creates)
+
+KEY FEATURES
+============
+
+Optimization Techniques:
+  • Column Pruning - Read only necessary columns
+  • Predicate Pushdown - Filter at storage level
+  • Partition Pruning - Skip irrelevant partitions
+  • Dictionary Encoding - Compress repeated values
+
+Performance Benefits:
+  • Storage: 70% reduction (1 GB → 300 MB)
+  • Query Speed: 2-10x faster
+  • Data Scanned: 70-90% reduction
+  • Cost: 70-90% savings

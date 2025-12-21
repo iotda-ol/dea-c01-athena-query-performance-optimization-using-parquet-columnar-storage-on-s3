@@ -1,0 +1,222 @@
+SEQUENCE DIAGRAM - DATA FLOW AND QUERY EXECUTION
+From CSV Ingestion to Query Execution
+===============================================================================
+
+ACTORS & PARTICIPANTS
+======================
+- Data Engineer (engineer)
+- Python Script: generate_sample_data.py (generator)
+- S3 CSV Bucket (csv_s3)
+- Python Script: csv_to_parquet.py (converter)
+- S3 Parquet Bucket (parquet_s3)
+- AWS Glue Data Catalog (glue)
+- Amazon Athena Query Engine (athena)
+- S3 Results Bucket (results_s3)
+- Python Script: performance_comparison.py (benchmark)
+- CloudWatch (cloudwatch)
+
+
+===============================================================================
+PHASE 1: DATA GENERATION & UPLOAD
+===============================================================================
+
+1. engineer → generator: Execute with date range
+   
+2. generator → generator: Generate flight records
+   Note: Creates CSV files with:
+         - flight_id, carrier, origin
+         - destination, times, metrics
+         - Date partitioned
+   
+3. generator → engineer: CSV files created locally
+
+4. engineer → csv_s3: Upload CSV files (aws s3 sync)
+   Note: Structure:
+         s3://bucket/flights/date=2024-01-01/
+         s3://bucket/flights/date=2024-01-02/
+         ...
+   
+5. csv_s3 → engineer: Upload complete
+
+
+===============================================================================
+PHASE 2: CSV TO PARQUET CONVERSION
+===============================================================================
+
+6. engineer → converter: Execute with bucket names
+
+7. converter → csv_s3: List CSV files
+8. csv_s3 → converter: Return file list
+
+9. FOR EACH CSV FILE:
+   
+   9.1. converter → csv_s3: Download CSV file
+   9.2. csv_s3 → converter: CSV data
+   
+   9.3. converter → converter: Read CSV into DataFrame
+   
+   9.4. converter → converter: Optimize data types
+        Note: Optimizations:
+              - String to categorical
+              - Integer compression
+              - Boolean conversion
+   
+   9.5. converter → converter: Convert to Parquet with Snappy compression
+   
+   9.6. converter → parquet_s3: Upload Parquet file
+        Note: Structure:
+              s3://bucket/flights/date=2024-01-01/
+              s3://bucket/flights/date=2024-01-02/
+              ...
+              70% smaller than CSV
+   
+   9.7. parquet_s3 → converter: Upload complete
+   
+   9.8. converter → glue: Add partition metadata
+        Note: Using:
+              - MSCK REPAIR TABLE
+              or
+              - ALTER TABLE ADD PARTITION
+   
+   9.9. glue → converter: Partition registered
+
+10. converter → engineer: Conversion complete
+
+
+===============================================================================
+PHASE 3: QUERY EXECUTION - CSV TABLE
+===============================================================================
+
+11. engineer → benchmark: Execute performance test
+
+12. benchmark → athena: Submit SQL query on csv_flights
+    Example Query:
+    SELECT carrier, AVG(delay_minutes)
+    FROM csv_flights
+    WHERE date = '2024-01-01'
+    GROUP BY carrier
+
+13. athena → glue: Get table schema
+14. glue → athena: Table metadata
+
+15. athena → csv_s3: Scan CSV files
+    Note: Full row scan required
+          - All columns read
+          - Text parsing overhead
+          - Data scanned: 100%
+
+16. csv_s3 → athena: CSV data
+
+17. athena → athena: Execute query (slower processing)
+
+18. athena → results_s3: Store query results
+19. results_s3 → athena: Results stored
+
+20. athena → benchmark: Query execution details
+
+21. benchmark → cloudwatch: Log performance metrics
+    Metrics:
+    - Execution time: 12s
+    - Data scanned: 1 GB
+    - Cost: $0.005
+
+
+===============================================================================
+PHASE 4: QUERY EXECUTION - PARQUET TABLE
+===============================================================================
+
+22. benchmark → athena: Submit same SQL query on parquet_flights
+    Same Query:
+    SELECT carrier, AVG(delay_minutes)
+    FROM parquet_flights
+    WHERE date = '2024-01-01'
+    GROUP BY carrier
+
+23. athena → glue: Get table schema
+24. glue → athena: Table metadata
+
+25. athena → parquet_s3: Read Parquet files
+    Note: Optimized reading:
+          ✓ Column pruning (only carrier, delay_minutes)
+          ✓ Predicate pushdown (date filter)
+          ✓ Dictionary encoding
+          ✓ Compressed data
+          Data scanned: 10-30%
+
+26. parquet_s3 → athena: Parquet data
+
+27. athena → athena: Execute query (faster processing)
+    Note: Optimizations applied:
+          - Skip irrelevant columns
+          - Skip irrelevant row groups
+          - Use statistics for filtering
+
+28. athena → results_s3: Store query results
+29. results_s3 → athena: Results stored
+
+30. athena → benchmark: Query execution details
+
+31. benchmark → cloudwatch: Log performance metrics
+    Metrics:
+    - Execution time: 2s (6x faster)
+    - Data scanned: 0.1 GB (90% reduction)
+    - Cost: $0.0005 (90% savings)
+
+
+===============================================================================
+PHASE 5: RESULTS ANALYSIS & REPORTING
+===============================================================================
+
+32. benchmark → benchmark: Compare performance metrics
+    Comparison Report:
+    • Storage: 70% reduction
+    • Query time: 2-10x faster
+    • Data scanned: 70-90% less
+    • Cost: 70-90% savings
+
+33. benchmark → engineer: Generate performance report
+
+34. engineer → engineer: Review results
+    Note: performance_report.json created with
+          detailed metrics and cost analysis
+
+
+===============================================================================
+KEY PERFORMANCE COMPARISON
+===============================================================================
+
+CSV Table Query:
+  - Execution Time: 12 seconds
+  - Data Scanned: 1 GB (100%)
+  - Cost: $0.005
+  - Processing: Full row scan, all columns read, text parsing
+
+Parquet Table Query:
+  - Execution Time: 2 seconds (6x faster)
+  - Data Scanned: 0.1 GB (90% reduction)
+  - Cost: $0.0005 (90% savings)
+  - Processing: Column pruning, predicate pushdown, compressed binary format
+
+Overall Benefits:
+  - Storage Reduction: 70% (1 GB → 300 MB)
+  - Query Speed: 2-10x improvement
+  - Data Scanned: 70-90% reduction
+  - Cost Savings: 70-90% per query
+
+
+===============================================================================
+OPTIMIZATION TECHNIQUES APPLIED
+===============================================================================
+
+During Conversion:
+  1. Data type optimization (string → categorical, integer compression)
+  2. Snappy compression
+  3. Columnar storage format
+  4. Partition preservation
+
+During Query Execution (Parquet):
+  1. Column Pruning: Read only required columns
+  2. Predicate Pushdown: Apply filters at storage level
+  3. Partition Pruning: Skip irrelevant date partitions
+  4. Dictionary Encoding: Efficient value lookup
+  5. Statistics-based filtering: Use min/max values to skip row groups

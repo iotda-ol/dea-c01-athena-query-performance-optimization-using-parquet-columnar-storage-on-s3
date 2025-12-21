@@ -1,0 +1,348 @@
+DEPLOYMENT DIAGRAM - AWS INFRASTRUCTURE
+Athena Query Performance Optimization
+===============================================================================
+
+AWS ACCOUNT STRUCTURE
+======================
+
+AWS Account
+└── AWS Region: us-east-1
+    ├── VPC (Optional)
+    │   └── VPC Endpoints
+    │       ├── S3 Endpoint
+    │       ├── Glue Endpoint
+    │       └── Athena Endpoint
+    │
+    ├── Storage Layer
+    ├── Data Catalog Layer
+    ├── Query & Analytics Layer
+    ├── Security & Identity
+    ├── Monitoring & Logging
+    ├── Automation (Optional)
+    └── Developer Workstation
+
+
+===============================================================================
+STORAGE LAYER
+===============================================================================
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│ S3 Bucket: athena-demo-csv-data-prod (CSV Data Bucket)                  │
+├─────────────────────────────────────────────────────────────────────────┤
+│ Files:                                                                   │
+│   - flights/date=2024-01-01/flights_01.csv                               │
+│   - flights/date=2024-01-02/flights_02.csv                               │
+│   - ...                                                                  │
+│                                                                          │
+│ Configuration:                                                           │
+│   - Storage Class: S3 Standard                                           │
+│   - Versioning: Enabled                                                  │
+│   - Encryption: SSE-S3                                                   │
+│   - Size: ~1 GB                                                          │
+└─────────────────────────────────────────────────────────────────────────┘
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│ S3 Bucket: athena-demo-parquet-data-prod (Parquet Data Bucket)          │
+├─────────────────────────────────────────────────────────────────────────┤
+│ Files:                                                                   │
+│   - flights/date=2024-01-01/data.parquet                                 │
+│   - flights/date=2024-01-02/data.parquet                                 │
+│   - ...                                                                  │
+│                                                                          │
+│ Configuration:                                                           │
+│   - Storage Class: S3 Standard                                           │
+│   - Versioning: Enabled                                                  │
+│   - Encryption: SSE-S3                                                   │
+│   - Compression: Snappy                                                  │
+│   - Size: ~300 MB (70% reduction)                                        │
+└─────────────────────────────────────────────────────────────────────────┘
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│ S3 Bucket: athena-demo-results-prod (Athena Results Bucket)             │
+├─────────────────────────────────────────────────────────────────────────┤
+│ Files:                                                                   │
+│   - output/query_results.csv                                             │
+│   - metadata/                                                            │
+│                                                                          │
+│ Configuration:                                                           │
+│   - Lifecycle Policy: Delete after 30 days                               │
+│   - Encryption: SSE-S3                                                   │
+└─────────────────────────────────────────────────────────────────────────┘
+
+
+===============================================================================
+DATA CATALOG LAYER
+===============================================================================
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│ AWS Glue Data Catalog                                                    │
+├─────────────────────────────────────────────────────────────────────────┤
+│ Database: flight_data_prod                                               │
+│                                                                          │
+│   Table: csv_flights                                                     │
+│     - SerDe: LazySimpleSerDe                                             │
+│     - Format: CSV                                                        │
+│     - Location: s3://athena-demo-csv-data-prod/flights/                  │
+│     - Partitions: date (YYYY-MM-DD)                                      │
+│                                                                          │
+│   Table: parquet_flights                                                 │
+│     - SerDe: ParquetHiveSerDe                                            │
+│     - Format: Parquet                                                    │
+│     - Location: s3://athena-demo-parquet-data-prod/flights/              │
+│     - Partitions: date (YYYY-MM-DD)                                      │
+│                                                                          │
+│   Columns (both tables):                                                 │
+│     - flight_id, carrier, origin                                         │
+│     - destination, times, metrics                                        │
+└─────────────────────────────────────────────────────────────────────────┘
+
+
+===============================================================================
+QUERY & ANALYTICS LAYER
+===============================================================================
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│ Amazon Athena Workgroup: athena-demo-prod                               │
+├─────────────────────────────────────────────────────────────────────────┤
+│ Components:                                                              │
+│   - Query Engine (Serverless)                                            │
+│   - Result Configuration                                                 │
+│                                                                          │
+│ Configuration:                                                           │
+│   - Output Location: S3 Results Bucket                                   │
+│   - Encryption: SSE-S3                                                   │
+│   - CloudWatch Metrics: Enabled                                          │
+│   - Pricing: $5 per TB scanned                                           │
+│                                                                          │
+│ Features:                                                                │
+│   - Column pruning                                                       │
+│   - Predicate pushdown                                                   │
+│   - Partition pruning                                                    │
+│   - Cost-based optimization                                              │
+└─────────────────────────────────────────────────────────────────────────┘
+
+
+===============================================================================
+SECURITY & IDENTITY
+===============================================================================
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│ IAM Role: data-processor-prod                                           │
+├─────────────────────────────────────────────────────────────────────────┤
+│ Policies:                                                                │
+│   - S3 Policy: Read/Write access to all buckets                          │
+│   - Glue Policy: Full catalog access                                     │
+│   - Athena Policy: Query execution permissions                           │
+│   - CloudWatch Policy: Logging and metrics                               │
+│                                                                          │
+│ Trusted By:                                                              │
+│   - Python scripts (local execution)                                     │
+│   - Lambda functions                                                     │
+└─────────────────────────────────────────────────────────────────────────┘
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│ IAM Role: analyst-query-role                                            │
+├─────────────────────────────────────────────────────────────────────────┤
+│ Policies:                                                                │
+│   - Read-only Athena access                                              │
+│   - Read-only S3 access (results bucket)                                 │
+│   - Read-only Glue catalog access                                        │
+└─────────────────────────────────────────────────────────────────────────┘
+
+
+===============================================================================
+MONITORING & LOGGING
+===============================================================================
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│ Amazon CloudWatch (Metrics & Logs)                                      │
+├─────────────────────────────────────────────────────────────────────────┤
+│ Metrics:                                                                 │
+│   - Athena Query Metrics                                                 │
+│     • Query execution time                                               │
+│     • Data scanned                                                       │
+│     • Query success/failure                                              │
+│     • Cost tracking                                                      │
+│                                                                          │
+│   - S3 Access Logs                                                       │
+│     • Bucket access patterns                                             │
+│     • Data transfer metrics                                              │
+│                                                                          │
+│   - Performance Stats                                                    │
+│     • Query performance comparisons                                      │
+│     • Storage efficiency                                                 │
+└─────────────────────────────────────────────────────────────────────────┘
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│ AWS CloudTrail (Audit Logs)                                             │
+├─────────────────────────────────────────────────────────────────────────┤
+│ Logs:                                                                    │
+│   - API calls to all services                                            │
+│   - Security and compliance auditing                                     │
+│   - Resource change tracking                                             │
+└─────────────────────────────────────────────────────────────────────────┘
+
+
+===============================================================================
+AUTOMATION LAYER (OPTIONAL)
+===============================================================================
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│ AWS Lambda Function: csv-to-parquet-converter                           │
+├─────────────────────────────────────────────────────────────────────────┤
+│ Configuration:                                                           │
+│   - Runtime: Python 3.11                                                 │
+│   - Memory: 1024 MB                                                      │
+│   - Timeout: 900s (15 minutes)                                           │
+│   - Trigger: S3 PUT event on CSV bucket                                  │
+│                                                                          │
+│ Execution:                                                               │
+│   - Executes csv_to_parquet.py script                                    │
+│   - Assumes data-processor-prod IAM role                                 │
+│   - Writes to Parquet bucket                                             │
+│   - Updates Glue catalog partitions                                      │
+└─────────────────────────────────────────────────────────────────────────┘
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│ Amazon EventBridge (Scheduler)                                          │
+├─────────────────────────────────────────────────────────────────────────┤
+│ Schedule:                                                                │
+│   - Daily schedule for batch processing                                  │
+│   - Triggers Lambda function for automated conversion                    │
+└─────────────────────────────────────────────────────────────────────────┘
+
+
+===============================================================================
+DEVELOPER WORKSTATION
+===============================================================================
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│ Local Development Environment                                           │
+├─────────────────────────────────────────────────────────────────────────┤
+│ Tools:                                                                   │
+│   - Terraform Configuration (IaC)                                        │
+│   - Python Scripts                                                       │
+│   - AWS CLI                                                              │
+│                                                                          │
+│ Scripts:                                                                 │
+│   - generate_sample_data.py                                              │
+│     • Generates realistic flight data                                    │
+│     • Creates date-partitioned CSV files                                 │
+│                                                                          │
+│   - csv_to_parquet.py                                                    │
+│     • Converts CSV to Parquet format                                     │
+│     • Applies Snappy compression                                         │
+│     • Updates Glue catalog                                               │
+│                                                                          │
+│   - performance_comparison.py                                            │
+│     • Executes benchmark queries                                         │
+│     • Compares CSV vs Parquet performance                                │
+│     • Generates cost analysis reports                                    │
+└─────────────────────────────────────────────────────────────────────────┘
+
+
+===============================================================================
+DATA FLOW
+===============================================================================
+
+1. Data Generation:
+   Developer Workstation → generate_sample_data.py → CSV files locally
+
+2. Data Upload:
+   AWS CLI → CSV Data Bucket (S3)
+
+3. Data Conversion:
+   csv_to_parquet.py → Read from CSV Bucket → Write to Parquet Bucket
+   
+4. Catalog Registration:
+   CSV files → csv_flights table (Glue)
+   Parquet files → parquet_flights table (Glue)
+
+5. Query Execution:
+   performance_comparison.py → Athena → Query csv_flights/parquet_flights
+   Athena → Results Bucket (S3)
+
+6. Monitoring:
+   Athena → CloudWatch Metrics
+   All services → CloudTrail Audit Logs
+
+7. Automation (Optional):
+   CSV Bucket S3 Event → Lambda Function → Parquet Conversion
+   EventBridge Schedule → Lambda Function → Batch Processing
+
+
+===============================================================================
+INFRASTRUCTURE PROVISIONING
+===============================================================================
+
+Terraform provisions:
+  ├── Storage Layer (3 S3 buckets)
+  ├── Data Catalog Layer (Glue database and tables)
+  ├── Query Layer (Athena workgroup)
+  ├── Security Layer (IAM roles and policies)
+  ├── Monitoring (CloudWatch dashboards)
+  └── Automation (Lambda functions and EventBridge rules)
+
+
+===============================================================================
+NETWORK CONFIGURATION (OPTIONAL)
+===============================================================================
+
+VPC Endpoints (for private connectivity):
+  - S3 VPC Endpoint: Private access to S3 buckets
+  - Glue VPC Endpoint: Private access to Glue catalog
+  - Athena VPC Endpoint: Private access to Athena service
+
+Benefits:
+  - No internet gateway required
+  - Lower data transfer costs
+  - Enhanced security
+  - Compliance with private network requirements
+
+
+===============================================================================
+SECURITY FEATURES
+===============================================================================
+
+1. Encryption at Rest:
+   - All S3 buckets use SSE-S3 encryption
+   - Glue catalog encrypted
+
+2. Encryption in Transit:
+   - HTTPS/TLS for all API calls
+   - VPC endpoints for private connectivity
+
+3. Access Control:
+   - IAM roles with least privilege
+   - Bucket policies for S3
+   - Resource-based policies
+
+4. Auditing:
+   - CloudTrail for all API calls
+   - S3 access logging
+   - CloudWatch metrics and alarms
+
+5. Data Lifecycle:
+   - Versioning enabled on critical buckets
+   - Lifecycle policies for automatic cleanup
+   - 30-day retention for query results
+
+
+===============================================================================
+COST OPTIMIZATION
+===============================================================================
+
+Storage Costs:
+  - CSV: ~1 GB at $0.023/GB/month = $0.023
+  - Parquet: ~300 MB at $0.023/GB/month = $0.007
+  - Savings: 70% reduction
+
+Query Costs:
+  - CSV: 1 GB scanned × $5/TB = $0.005 per query
+  - Parquet: 0.1 GB scanned × $5/TB = $0.0005 per query
+  - Savings: 90% reduction per query
+
+Total Cost Benefit:
+  - For 1,000 queries/month: $5.00 (CSV) vs $0.50 (Parquet) = $4.50 savings
+  - Annual savings: ~$54 for this small dataset
+  - Scales significantly with larger datasets

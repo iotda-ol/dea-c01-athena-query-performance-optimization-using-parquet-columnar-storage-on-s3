@@ -1,0 +1,502 @@
+CLASS DIAGRAM - PYTHON SCRIPTS ARCHITECTURE
+===============================================================================
+
+EXTERNAL LIBRARIES
+==================
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│ boto3 (AWS SDK for Python)                                              │
+├─────────────────────────────────────────────────────────────────────────┤
+│ Methods:                                                                 │
+│   + client(service_name, region)                                         │
+│   + resource(service_name, region)                                       │
+└─────────────────────────────────────────────────────────────────────────┘
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│ pandas (Data Analysis Library)                                          │
+├─────────────────────────────────────────────────────────────────────────┤
+│ Classes & Methods:                                                       │
+│   + DataFrame                                                            │
+│   + read_csv()                                                           │
+│   + to_parquet()                                                         │
+└─────────────────────────────────────────────────────────────────────────┘
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│ pyarrow (Apache Arrow for Python)                                       │
+├─────────────────────────────────────────────────────────────────────────┤
+│ Classes & Methods:                                                       │
+│   + Table                                                                │
+│   + parquet.write_table()                                                │
+│   + parquet.ParquetFile                                                  │
+└─────────────────────────────────────────────────────────────────────────┘
+
+
+===============================================================================
+MODULE: scripts.generate_sample_data
+===============================================================================
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│ CLASS: FlightDataGenerator                                              │
+├─────────────────────────────────────────────────────────────────────────┤
+│ Attributes:                                                              │
+│   - CARRIERS: list[str]                                                  │
+│       ["AA", "DL", "UA", "WN", "B6", "AS", "NK", "F9"]                   │
+│   - AIRPORTS: list[str]                                                  │
+│       ["ATL", "ORD", "LAX", "DFW", "DEN", "JFK", "SFO", ...]             │
+│                                                                          │
+│ Methods:                                                                 │
+│   + __init__()                                                           │
+│       Initialize generator with carrier and airport lists                │
+│                                                                          │
+│   + generate_flight_id(carrier: str, flight_num: int) -> str            │
+│       Create unique flight ID (e.g., "AA1234")                           │
+│                                                                          │
+│   + generate_time(base_hour: int) -> str                                │
+│       Generate realistic departure/arrival time                          │
+│                                                                          │
+│   + generate_flight(flight_num: int, date_str: str) -> dict             │
+│       Generate single flight record with all attributes                  │
+│                                                                          │
+│   + generate_daily_data(date: str, num_flights: int) -> list[dict]      │
+│       Generate all flights for a specific date                           │
+│                                                                          │
+│   + save_to_csv(data: list[dict], output_file: str) -> void             │
+│       Write flight data to CSV file                                      │
+│                                                                          │
+│   + generate_date_range(start_date: str, end_date: str,                 │
+│                          num_flights: int) -> void                       │
+│       Generate data for entire date range                                │
+│                                                                          │
+│ Notes:                                                                   │
+│   Generates realistic flight data with:                                  │
+│   - Random carriers and airports                                         │
+│   - Realistic departure/arrival times                                    │
+│   - Calculated durations and distances                                   │
+│   - Occasional delays and cancellations                                  │
+│   - Pricing based on distance                                            │
+└─────────────────────────────────────────────────────────────────────────┘
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│ FUNCTION: main()                                                         │
+├─────────────────────────────────────────────────────────────────────────┤
+│   + parse_arguments() -> argparse.Namespace                              │
+│       Parse command-line arguments (start_date, end_date, num_flights)   │
+│                                                                          │
+│   + execute_generation() -> void                                         │
+│       Instantiate FlightDataGenerator and run generation                 │
+└─────────────────────────────────────────────────────────────────────────┘
+
+
+===============================================================================
+MODULE: scripts.csv_to_parquet
+===============================================================================
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│ CLASS: CSVToParquetConverter                                            │
+├─────────────────────────────────────────────────────────────────────────┤
+│ Attributes:                                                              │
+│   - csv_bucket: str                                                      │
+│       Source bucket containing CSV files                                 │
+│   - parquet_bucket: str                                                  │
+│       Destination bucket for Parquet files                               │
+│   - glue_database: str                                                   │
+│       Glue database name for catalog updates                             │
+│   - region: str                                                          │
+│       AWS region (e.g., "us-east-1")                                     │
+│   - s3_client: boto3.client                                              │
+│       AWS S3 client instance                                             │
+│   - glue_client: boto3.client                                            │
+│       AWS Glue client instance                                           │
+│                                                                          │
+│ Methods:                                                                 │
+│   + __init__(csv_bucket: str, parquet_bucket: str,                       │
+│              glue_database: str, region: str)                            │
+│       Initialize converter with bucket names and AWS clients             │
+│                                                                          │
+│   + list_csv_files(prefix: str) -> list[str]                            │
+│       List all CSV files in the source bucket                            │
+│                                                                          │
+│   + read_csv_from_s3(key: str) -> pandas.DataFrame                      │
+│       Download and read CSV file from S3 into DataFrame                  │
+│                                                                          │
+│   + optimize_dtypes(df: pandas.DataFrame) -> pandas.DataFrame           │
+│       Optimize data types for better compression                         │
+│       - String → categorical                                             │
+│       - Integer compression                                              │
+│       - Boolean conversion                                               │
+│                                                                          │
+│   + write_parquet_to_s3(df: pandas.DataFrame, key: str,                 │
+│                          partition_date: str) -> void                    │
+│       Write DataFrame to S3 as Parquet with Snappy compression           │
+│                                                                          │
+│   + extract_partition_date(key: str) -> str                             │
+│       Extract date from S3 key path (e.g., date=2024-01-01)              │
+│                                                                          │
+│   + update_glue_partition(table_name: str, partition_date: str) -> void │
+│       Register or update partition in Glue Data Catalog                  │
+│                                                                          │
+│   + convert_file(csv_key: str) -> bool                                  │
+│       Convert single CSV file to Parquet                                 │
+│                                                                          │
+│   + convert_all_files() -> void                                         │
+│       Convert all CSV files in the bucket                                │
+│                                                                          │
+│ Notes:                                                                   │
+│   Conversion optimizations:                                              │
+│   - Data type optimization                                               │
+│   - Snappy compression                                                   │
+│   - Column encoding                                                      │
+│   - Partition preservation                                               │
+│   - Glue catalog updates                                                 │
+└─────────────────────────────────────────────────────────────────────────┘
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│ FUNCTION: main()                                                         │
+├─────────────────────────────────────────────────────────────────────────┤
+│   + parse_arguments() -> argparse.Namespace                              │
+│       Parse command-line arguments (buckets, database, region)           │
+│                                                                          │
+│   + execute_conversion() -> void                                         │
+│       Instantiate CSVToParquetConverter and run conversion               │
+└─────────────────────────────────────────────────────────────────────────┘
+
+
+===============================================================================
+MODULE: scripts.performance_comparison
+===============================================================================
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│ CLASS: AthenaPerformanceTester                                          │
+├─────────────────────────────────────────────────────────────────────────┤
+│ Attributes:                                                              │
+│   - workgroup: str                                                       │
+│       Athena workgroup name                                              │
+│   - database: str                                                        │
+│       Glue database name                                                 │
+│   - output_location: str                                                 │
+│       S3 location for query results                                      │
+│   - region: str                                                          │
+│       AWS region                                                         │
+│   - athena_client: boto3.client                                          │
+│       AWS Athena client instance                                         │
+│   - s3_client: boto3.client                                              │
+│       AWS S3 client instance                                             │
+│                                                                          │
+│ Methods:                                                                 │
+│   + __init__(workgroup: str, database: str,                              │
+│              output_location: str, region: str)                          │
+│       Initialize tester with Athena configuration                        │
+│                                                                          │
+│   + execute_query(query: str, table_name: str) -> dict                  │
+│       Submit SQL query to Athena and return execution ID                 │
+│                                                                          │
+│   + wait_for_query_completion(query_execution_id: str) -> dict          │
+│       Poll Athena until query completes or fails                         │
+│                                                                          │
+│   + get_query_metrics(query_execution_id: str) -> dict                  │
+│       Retrieve execution metrics (time, data scanned, cost)              │
+│                                                                          │
+│   + run_test_queries() -> list[dict]                                    │
+│       Execute all benchmark queries on both CSV and Parquet              │
+│                                                                          │
+│   + compare_performance(csv_results: list[dict],                         │
+│                          parquet_results: list[dict]) -> dict            │
+│       Compare metrics between CSV and Parquet queries                    │
+│                                                                          │
+│   + generate_report(comparison: dict) -> void                           │
+│       Create detailed performance comparison report                      │
+│                                                                          │
+│   + save_report(report: dict, filename: str) -> void                    │
+│       Write report to JSON file                                          │
+│                                                                          │
+│ Notes:                                                                   │
+│   Benchmark queries:                                                     │
+│   1. Full table scan                                                     │
+│   2. Column-selective queries                                            │
+│   3. Partition-filtered queries                                          │
+│   4. Complex aggregations                                                │
+│                                                                          │
+│   Tracks:                                                                │
+│   - Execution time                                                       │
+│   - Data scanned                                                         │
+│   - Query cost                                                           │
+└─────────────────────────────────────────────────────────────────────────┘
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│ CLASS: QuerySet                                                          │
+├─────────────────────────────────────────────────────────────────────────┤
+│ Attributes (Query Templates):                                            │
+│   + FULL_TABLE_SCAN: str                                                 │
+│       "SELECT COUNT(*) FROM {table}"                                     │
+│                                                                          │
+│   + COLUMN_SELECTIVE: str                                                │
+│       "SELECT carrier, AVG(delay_minutes) FROM {table} GROUP BY carrier" │
+│                                                                          │
+│   + PARTITION_FILTERED: str                                              │
+│       "SELECT * FROM {table} WHERE date = '2024-01-01'"                  │
+│                                                                          │
+│   + COMPLEX_AGGREGATION: str                                             │
+│       "SELECT carrier, origin, destination, COUNT(*), AVG(price) ..."    │
+│                                                                          │
+│ Methods:                                                                 │
+│   + get_all_queries() -> list[str]                                      │
+│       Return all query templates                                         │
+└─────────────────────────────────────────────────────────────────────────┘
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│ CLASS: PerformanceMetrics                                               │
+├─────────────────────────────────────────────────────────────────────────┤
+│ Attributes:                                                              │
+│   + execution_time: float                                                │
+│       Query execution time in seconds                                    │
+│   + data_scanned_bytes: int                                              │
+│       Total bytes scanned by query                                       │
+│   + data_scanned_mb: float                                               │
+│       Data scanned in megabytes                                          │
+│   + query_cost: float                                                    │
+│       Cost in USD ($5 per TB scanned)                                    │
+│   + query_state: str                                                     │
+│       Final state: SUCCEEDED, FAILED, CANCELLED                          │
+│   + error_message: str                                                   │
+│       Error details if query failed                                      │
+│                                                                          │
+│ Methods:                                                                 │
+│   + __init__(query_execution: dict)                                      │
+│       Initialize metrics from Athena query execution response            │
+│                                                                          │
+│   + calculate_cost(data_scanned_bytes: int) -> float                    │
+│       Calculate query cost based on data scanned                         │
+│       Formula: (bytes / 1_000_000_000_000) * 5.0                         │
+│                                                                          │
+│   + to_dict() -> dict                                                   │
+│       Convert metrics to dictionary for serialization                    │
+│                                                                          │
+│ Notes:                                                                   │
+│   Cost calculation:                                                      │
+│   $5 per TB of data scanned                                              │
+│                                                                          │
+│   Example:                                                               │
+│   - 1 GB scanned = $0.005                                                │
+│   - 100 MB scanned = $0.0005                                             │
+└─────────────────────────────────────────────────────────────────────────┘
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│ CLASS: ComparisonReport                                                 │
+├─────────────────────────────────────────────────────────────────────────┤
+│ Attributes:                                                              │
+│   + csv_metrics: PerformanceMetrics                                      │
+│       Metrics from CSV table query                                       │
+│   + parquet_metrics: PerformanceMetrics                                  │
+│       Metrics from Parquet table query                                   │
+│   + improvement_ratio: dict                                              │
+│       Ratio of improvements (speed, data scanned)                        │
+│   + cost_savings: dict                                                   │
+│       Cost savings in absolute and percentage terms                      │
+│                                                                          │
+│ Methods:                                                                 │
+│   + __init__(csv_metrics: PerformanceMetrics,                            │
+│              parquet_metrics: PerformanceMetrics)                        │
+│       Initialize report with metrics from both formats                   │
+│                                                                          │
+│   + calculate_improvements() -> dict                                    │
+│       Calculate improvement ratios and savings                           │
+│       Returns:                                                           │
+│         - Speed improvement (CSV time / Parquet time)                    │
+│         - Storage reduction (CSV size / Parquet size)                    │
+│         - Data scanned reduction percentage                              │
+│         - Cost savings percentage                                        │
+│         - ROI metrics                                                    │
+│                                                                          │
+│   + to_json() -> str                                                    │
+│       Serialize report to JSON string                                    │
+│                                                                          │
+│ Notes:                                                                   │
+│   Calculates:                                                            │
+│   - Speed improvement (CSV vs Parquet)                                   │
+│   - Storage reduction                                                    │
+│   - Data scanned reduction                                               │
+│   - Cost savings percentage                                              │
+│   - ROI metrics                                                          │
+└─────────────────────────────────────────────────────────────────────────┘
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│ FUNCTION: main()                                                         │
+├─────────────────────────────────────────────────────────────────────────┤
+│   + parse_arguments() -> argparse.Namespace                              │
+│       Parse command-line arguments (workgroup, database, output)         │
+│                                                                          │
+│   + execute_performance_test() -> void                                   │
+│       Instantiate AthenaPerformanceTester and run benchmarks             │
+└─────────────────────────────────────────────────────────────────────────┘
+
+
+===============================================================================
+AWS SERVICES (INTERFACES)
+===============================================================================
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│ INTERFACE: S3Service                                                    │
+├─────────────────────────────────────────────────────────────────────────┤
+│   + list_objects_v2(Bucket: str, Prefix: str) -> dict                   │
+│   + get_object(Bucket: str, Key: str) -> dict                           │
+│   + put_object(Bucket: str, Key: str, Body: bytes) -> dict              │
+└─────────────────────────────────────────────────────────────────────────┘
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│ INTERFACE: GlueService                                                  │
+├─────────────────────────────────────────────────────────────────────────┤
+│   + get_table(DatabaseName: str, Name: str) -> dict                     │
+│   + batch_create_partition(DatabaseName: str, TableName: str,           │
+│                             PartitionInputList: list) -> dict            │
+│   + create_partition(DatabaseName: str, TableName: str,                 │
+│                       PartitionInput: dict) -> dict                      │
+└─────────────────────────────────────────────────────────────────────────┘
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│ INTERFACE: AthenaService                                                │
+├─────────────────────────────────────────────────────────────────────────┤
+│   + start_query_execution(QueryString: str,                              │
+│                            QueryExecutionContext: dict,                  │
+│                            ResultConfiguration: dict) -> dict            │
+│   + get_query_execution(QueryExecutionId: str) -> dict                  │
+│   + get_query_results(QueryExecutionId: str) -> dict                    │
+└─────────────────────────────────────────────────────────────────────────┘
+
+
+===============================================================================
+DATA MODELS
+===============================================================================
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│ CLASS: FlightRecord                                                     │
+├─────────────────────────────────────────────────────────────────────────┤
+│ Attributes:                                                              │
+│   + flight_id: str                                                       │
+│   + carrier: str                                                         │
+│   + origin: str                                                          │
+│   + destination: str                                                     │
+│   + departure_time: str                                                  │
+│   + arrival_time: str                                                    │
+│   + duration_minutes: int                                                │
+│   + distance_miles: int                                                  │
+│   + delay_minutes: int                                                   │
+│   + cancelled: bool                                                      │
+│   + price: float                                                         │
+│   + date: str                                                            │
+│                                                                          │
+│ Methods:                                                                 │
+│   + to_dict() -> dict                                                   │
+│       Convert record to dictionary                                       │
+│   + from_csv_row(row: dict) -> FlightRecord                             │
+│       Create FlightRecord from CSV row                                   │
+└─────────────────────────────────────────────────────────────────────────┘
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│ CLASS: PartitionInfo                                                    │
+├─────────────────────────────────────────────────────────────────────────┤
+│ Attributes:                                                              │
+│   + partition_date: str                                                  │
+│   + location: str                                                        │
+│   + storage_format: str                                                  │
+│                                                                          │
+│ Methods:                                                                 │
+│   + to_glue_format() -> dict                                            │
+│       Convert to Glue partition input format                             │
+└─────────────────────────────────────────────────────────────────────────┘
+
+
+===============================================================================
+CLASS RELATIONSHIPS
+===============================================================================
+
+FlightDataGenerator:
+  ├── creates → FlightRecord
+  ├── uses → pandas
+  └── instantiated by → main()
+
+CSVToParquetConverter:
+  ├── uses → boto3
+  ├── uses → pandas
+  ├── uses → pyarrow
+  ├── interacts with → S3Service
+  ├── interacts with → GlueService
+  ├── creates → PartitionInfo
+  └── instantiated by → main()
+
+AthenaPerformanceTester:
+  ├── uses → boto3
+  ├── interacts with → AthenaService
+  ├── interacts with → S3Service
+  ├── uses → QuerySet
+  ├── creates → PerformanceMetrics
+  ├── generates → ComparisonReport
+  └── instantiated by → main()
+
+ComparisonReport:
+  └── contains (2) → PerformanceMetrics
+
+QuerySet:
+  └── provides queries to → AthenaPerformanceTester
+
+
+===============================================================================
+EXECUTION FLOW
+===============================================================================
+
+1. Data Generation:
+   main() → FlightDataGenerator → FlightRecord → CSV files
+
+2. Data Conversion:
+   main() → CSVToParquetConverter → S3Service (read) → pandas (process) →
+   pyarrow (convert) → S3Service (write) → GlueService (update catalog)
+
+3. Performance Testing:
+   main() → AthenaPerformanceTester → QuerySet (get queries) →
+   AthenaService (execute) → PerformanceMetrics (collect) →
+   ComparisonReport (analyze) → JSON report file
+
+
+===============================================================================
+DESIGN PATTERNS
+===============================================================================
+
+1. Single Responsibility Principle:
+   - Each class has one clear purpose
+   - Separation of data generation, conversion, and testing
+
+2. Dependency Injection:
+   - AWS clients injected through constructor
+   - Allows for easy mocking and testing
+
+3. Service Layer Pattern:
+   - AWS services abstracted as interfaces
+   - Decouples business logic from AWS SDK
+
+4. Data Transfer Objects:
+   - FlightRecord for flight data
+   - PartitionInfo for partition metadata
+   - PerformanceMetrics for query results
+
+5. Strategy Pattern:
+   - QuerySet provides different query strategies
+   - Allows easy addition of new benchmark queries
+
+
+===============================================================================
+KEY INTEGRATION POINTS
+===============================================================================
+
+External Libraries:
+  boto3 → CSVToParquetConverter, AthenaPerformanceTester
+  pandas → FlightDataGenerator, CSVToParquetConverter
+  pyarrow → CSVToParquetConverter
+
+AWS Services:
+  S3 → CSVToParquetConverter, AthenaPerformanceTester
+  Glue → CSVToParquetConverter
+  Athena → AthenaPerformanceTester
+
+Data Models:
+  FlightRecord → FlightDataGenerator
+  PartitionInfo → CSVToParquetConverter
+  PerformanceMetrics → AthenaPerformanceTester, ComparisonReport
